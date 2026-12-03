@@ -26,6 +26,7 @@ export type Database = {
           id: string
           notes: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor?: string | null
@@ -57,16 +58,17 @@ export type Database = {
           id: string
           name: string
           notes: string | null
-          settings: Json
+          settings: NonNullable<Json>
           status: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           effective_date?: string | null
           id?: string
           name: string
           notes?: string | null
-          settings?: Json
+          settings?: NonNullable<Json>
           status?: string
         }
         Update: {
@@ -75,7 +77,7 @@ export type Database = {
           id?: string
           name?: string
           notes?: string | null
-          settings?: Json
+          settings?: NonNullable<Json>
           status?: string
         }
         Relationships: []
@@ -87,18 +89,19 @@ export type Database = {
           depreciation_version_id: string | null
           exchange_rate_version_id: string | null
           id: string
-          input: Json
-          result: Json
+          input: NonNullable<Json>
+          result: NonNullable<Json>
           tax_rule_version_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           dataset_id?: string | null
           depreciation_version_id?: string | null
           exchange_rate_version_id?: string | null
           id?: string
-          input: Json
-          result: Json
+          input: NonNullable<Json>
+          result: NonNullable<Json>
           tax_rule_version_id?: string | null
         }
         Update: {
@@ -107,8 +110,8 @@ export type Database = {
           depreciation_version_id?: string | null
           exchange_rate_version_id?: string | null
           id?: string
-          input?: Json
-          result?: Json
+          input?: NonNullable<Json>
+          result?: NonNullable<Json>
           tax_rule_version_id?: string | null
         }
         Relationships: [
@@ -156,6 +159,7 @@ export type Database = {
           notes: string | null
           value: number
         }
+        ComputedFields: never
         Insert: {
           approved_at?: string | null
           confidence?: string
@@ -211,6 +215,7 @@ export type Database = {
           transmission: string | null
           variant: string | null
         }
+        ComputedFields: never
         Insert: {
           approved_at?: string | null
           approved_by?: string | null
@@ -261,6 +266,7 @@ export type Database = {
           severity: string
           source_row: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           dataset_id: string
@@ -303,6 +309,7 @@ export type Database = {
           source: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           effective_date?: string | null
@@ -336,6 +343,7 @@ export type Database = {
           verification_status: string
           version_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           import_type: string
@@ -381,6 +389,7 @@ export type Database = {
           source: string | null
           verification_status: string
         }
+        ComputedFields: never
         Insert: {
           category_code: string
           fuel_types?: string[]
@@ -421,6 +430,7 @@ export type Database = {
           source: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           effective_date?: string | null
@@ -450,6 +460,7 @@ export type Database = {
           verification_status: string
           version_id: string
         }
+        ComputedFields: never
         Insert: {
           currency: string
           id?: string
@@ -485,6 +496,7 @@ export type Database = {
           source: string | null
           verification_status: string
         }
+        ComputedFields: never
         Insert: {
           category_code: string
           description?: string | null
@@ -544,6 +556,7 @@ export type Database = {
           variant: string | null
           vat_kes: number | null
         }
+        ComputedFields: never
         Insert: {
           assessment_year?: number
           created_at?: string
@@ -618,12 +631,13 @@ export type Database = {
           id: string
           make: string | null
           model: string | null
-          original_row_data: Json
+          original_row_data: NonNullable<Json>
           rating_raw: string | null
           search_compact: string | null
           search_text: string | null
           source_row: number | null
         }
+        ComputedFields: never
         Insert: {
           crsp_kes?: number | null
           dataset_id: string
@@ -631,9 +645,9 @@ export type Database = {
           id?: string
           make?: string | null
           model?: string | null
-          original_row_data?: Json
+          original_row_data?: NonNullable<Json>
           rating_raw?: string | null
-          search_compact?: string | null
+          search_compact?: never
           search_text?: string | null
           source_row?: number | null
         }
@@ -644,9 +658,9 @@ export type Database = {
           id?: string
           make?: string | null
           model?: string | null
-          original_row_data?: Json
+          original_row_data?: NonNullable<Json>
           rating_raw?: string | null
-          search_compact?: string | null
+          search_compact?: never
           search_text?: string | null
           source_row?: number | null
         }
@@ -664,7 +678,7 @@ export type Database = {
         Row: {
           age_years: number
           assessment_year: number
-          calculation_input: Json
+          calculation_input: NonNullable<Json>
           created_at: string
           crsp_kes: number
           crsp_source: string
@@ -677,10 +691,11 @@ export type Database = {
           standard_depreciation_pct: number | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           age_years: number
           assessment_year?: number
-          calculation_input?: Json
+          calculation_input?: NonNullable<Json>
           created_at?: string
           crsp_kes: number
           crsp_source: string
@@ -696,7 +711,7 @@ export type Database = {
         Update: {
           age_years?: number
           assessment_year?: number
-          calculation_input?: Json
+          calculation_input?: NonNullable<Json>
           created_at?: string
           crsp_kes?: number
           crsp_source?: string
@@ -732,13 +747,14 @@ export type Database = {
           make: string | null
           model: string | null
           model_number: string | null
-          original_row_data: Json
+          original_row_data: NonNullable<Json>
           search_compact: string | null
           search_text: string | null
           seating: string | null
           source_row: number | null
           transmission: string | null
         }
+        ComputedFields: never
         Insert: {
           crsp_kes?: number | null
           dataset_id: string
@@ -751,8 +767,8 @@ export type Database = {
           make?: string | null
           model?: string | null
           model_number?: string | null
-          original_row_data?: Json
-          search_compact?: string | null
+          original_row_data?: NonNullable<Json>
+          search_compact?: never
           search_text?: string | null
           seating?: string | null
           source_row?: number | null
@@ -770,8 +786,8 @@ export type Database = {
           make?: string | null
           model?: string | null
           model_number?: string | null
-          original_row_data?: Json
-          search_compact?: string | null
+          original_row_data?: NonNullable<Json>
+          search_compact?: never
           search_text?: string | null
           seating?: string | null
           source_row?: number | null
@@ -793,42 +809,43 @@ export type Database = {
           created_at: string
           created_by: string | null
           difference_kes: number | null
-          forward: Json
+          forward: NonNullable<Json>
           forward_calculated_kes: number | null
           id: string
           inferred_crsp_kes: number | null
-          input: Json
+          input: NonNullable<Json>
           notes: string | null
           reference_id: string | null
-          result: Json
+          result: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           confidence: string
           created_at?: string
           created_by?: string | null
           difference_kes?: number | null
-          forward: Json
+          forward: NonNullable<Json>
           forward_calculated_kes?: number | null
           id?: string
           inferred_crsp_kes?: number | null
-          input: Json
+          input: NonNullable<Json>
           notes?: string | null
           reference_id?: string | null
-          result: Json
+          result: NonNullable<Json>
         }
         Update: {
           confidence?: string
           created_at?: string
           created_by?: string | null
           difference_kes?: number | null
-          forward?: Json
+          forward?: NonNullable<Json>
           forward_calculated_kes?: number | null
           id?: string
           inferred_crsp_kes?: number | null
-          input?: Json
+          input?: NonNullable<Json>
           notes?: string | null
           reference_id?: string | null
-          result?: Json
+          result?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -851,6 +868,7 @@ export type Database = {
           source: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           effective_date?: string | null
@@ -897,6 +915,7 @@ export type Database = {
           verification_status: string
           version_id: string
         }
+        ComputedFields: never
         Insert: {
           calculation_base: string
           category_code: string
@@ -967,6 +986,7 @@ export type Database = {
           role: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -991,6 +1011,7 @@ export type Database = {
           source: string | null
           verification_status: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           description?: string | null
@@ -1021,6 +1042,7 @@ export type Database = {
           source_file: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           effective_date?: string | null
           id?: string
@@ -1064,7 +1086,7 @@ export type Database = {
           model: string | null
           model_normalized: string | null
           model_number: string | null
-          original_row_data: Json
+          original_row_data: NonNullable<Json>
           search_blob: string | null
           search_compact: string | null
           search_text: string | null
@@ -1075,71 +1097,72 @@ export type Database = {
           transmission_normalized: string | null
           trim_normalized: string | null
         }
+        ComputedFields: never
         Insert: {
-          body_normalized?: string | null
+          body_normalized?: never
           body_type?: string | null
           crsp_kes?: number | null
           dataset_id: string
           drive_configuration?: string | null
-          drive_normalized?: string | null
+          drive_normalized?: never
           engine_capacity_cc?: number | null
           engine_capacity_raw?: string | null
-          engine_hp?: number | null
-          engine_kwh?: number | null
+          engine_hp?: never
+          engine_kwh?: never
           flags?: string[]
-          fuel_label?: string | null
+          fuel_label?: never
           fuel_normalized?: string | null
           fuel_raw?: string | null
           gvw?: string | null
           id?: string
           make?: string | null
-          make_normalized?: string | null
+          make_normalized?: never
           model?: string | null
-          model_normalized?: string | null
+          model_normalized?: never
           model_number?: string | null
-          original_row_data?: Json
-          search_blob?: string | null
-          search_compact?: string | null
+          original_row_data?: NonNullable<Json>
+          search_blob?: never
+          search_compact?: never
           search_text?: string | null
           seating?: string | null
-          seating_count?: number | null
+          seating_count?: never
           source_row?: number | null
           transmission?: string | null
-          transmission_normalized?: string | null
-          trim_normalized?: string | null
+          transmission_normalized?: never
+          trim_normalized?: never
         }
         Update: {
-          body_normalized?: string | null
+          body_normalized?: never
           body_type?: string | null
           crsp_kes?: number | null
           dataset_id?: string
           drive_configuration?: string | null
-          drive_normalized?: string | null
+          drive_normalized?: never
           engine_capacity_cc?: number | null
           engine_capacity_raw?: string | null
-          engine_hp?: number | null
-          engine_kwh?: number | null
+          engine_hp?: never
+          engine_kwh?: never
           flags?: string[]
-          fuel_label?: string | null
+          fuel_label?: never
           fuel_normalized?: string | null
           fuel_raw?: string | null
           gvw?: string | null
           id?: string
           make?: string | null
-          make_normalized?: string | null
+          make_normalized?: never
           model?: string | null
-          model_normalized?: string | null
+          model_normalized?: never
           model_number?: string | null
-          original_row_data?: Json
-          search_blob?: string | null
-          search_compact?: string | null
+          original_row_data?: NonNullable<Json>
+          search_blob?: never
+          search_compact?: never
           search_text?: string | null
           seating?: string | null
-          seating_count?: number | null
+          seating_count?: never
           source_row?: number | null
           transmission?: string | null
-          transmission_normalized?: string | null
-          trim_normalized?: string | null
+          transmission_normalized?: never
+          trim_normalized?: never
         }
         Relationships: [
           {
@@ -1325,7 +1348,7 @@ export type Database = {
           transmission: string
         }[]
       }
-      show_limit: { Args: never; Returns: number }
+      show_limit: { Args: Record<PropertyKey, never>; Returns: number }
       show_trgm: { Args: { "": string }; Returns: string[] }
     }
     Enums: {
