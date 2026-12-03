@@ -26,6 +26,13 @@ export function calibrateReferences(
   references: CalibrationReference[],
   tolerancePct: number,
 ): CalibrationReport {
+  if (references.length === 0) throw new Error("Select at least one reverse-engineered reference to calibrate.");
+  if (!Number.isFinite(tolerancePct) || tolerancePct <= 0) {
+    throw new Error("Calibration tolerance must be a positive number.");
+  }
+  if (references.some((reference) => !Number.isFinite(reference.impliedCrspKes) || reference.impliedCrspKes <= 0)) {
+    throw new Error("Every calibration reference must have a positive, verified implied CRSP.");
+  }
   const warnings: string[] = [];
   const values = references.map((r) => r.impliedCrspKes);
   const m = mean(values);

@@ -57,6 +57,8 @@ export interface ReverseInput {
   /** Set when the reference total is a rounded figure; produces a CRSP uncertainty range. */
   isRounded?: boolean;
   roundingPrecision?: number | null;
+  /** Defaults to the workbook verification tolerance of KES 1. */
+  forwardToleranceKes?: number;
 }
 
 export interface ReverseStep {
@@ -77,17 +79,17 @@ export interface ReverseResult {
   taxesFactor: number;
   fixedTaxesKes: number;
   /** CRSP implied by working the workbook formulas backwards. */
-  impliedCrspKes: number;
+  impliedCrspKes: number | null;
   /** When the quoted total is rounded: CRSP range implied by (total ± precision/2). */
   roundingRange: { minKes: number; maxKes: number } | null;
   steps: ReverseStep[];
   warnings: string[];
   missingInputs: string[];
   forwardVerification: {
-    recalculatedTaxesKes: number;
-    differenceKes: number;
+    recalculatedTaxesKes: number | null;
+    differenceKes: number | null;
     toleranceKes: number;
-    withinTolerance: boolean;
+    withinTolerance: boolean | null;
   };
   /** Suggested confidence - never CONFIRMED on forward verification alone. */
   suggestedConfidence: ConfidenceLevel;
@@ -126,12 +128,14 @@ export interface CalibrationReport {
 export interface EstimateYearResult {
   manufacturingYear: number;
   ageYears: number;
-  standardDepreciationPct: number;
+  standardDepreciationPct: number | null;
+  assumedDepreciationPct: number | null;
   depreciationLabel: string;
   depreciationDefined: boolean;
+  assumptionApplied: boolean;
   extraDepreciationPct: number;
   crspKes: number;
-  estimatedTaxesKes: number;
+  estimatedTaxesKes: number | null;
   warnings: string[];
 }
 
@@ -145,6 +149,7 @@ export interface EstimateInput {
   assessmentYear: number;
   manufacturingYears: number[];
   extraDepreciationPct: number;
+  assumedDepreciationPct?: number | null;
   depRules: DepreciationRule[];
   taxRules: TaxRule[];
 }

@@ -31,18 +31,25 @@ describe("G63 reverse engineering", () => {
     const r = rev(2021, 9_000_000);
     expect(r.taxesFactor).toBeCloseTo(1.1591, 6);
     expect(r.standardDepreciationPct).toBe(0.5);
-    expect(r.impliedCrspKes).toBeCloseTo(41_038_089.9, 0);
+    expect(r.impliedCrspKes).not.toBeNull();
+    expect(r.impliedCrspKes ?? 0).toBeCloseTo(41_038_089.9, 0);
     expect(r.forwardVerification.withinTolerance).toBe(true);
     expect(r.suggestedConfidence).not.toBe("confirmed");
   });
   it("2024 KES 14,700,000 implies CRSP ≈ 41,893,050.10 at 20%", () => {
-    expect(rev(2024, 14_700_000).impliedCrspKes).toBeCloseTo(41_893_050.1, 0);
+    expect(rev(2024, 14_700_000).impliedCrspKes ?? 0).toBeCloseTo(41_893_050.1, 0);
   });
   it("2025 (age 1) has no band: requires an explicit assumption", () => {
     expect(rev(2025, 17_000_000).missingInputs.length).toBe(1);
     const a = rev(2025, 17_000_000, 0);
-    expect(a.impliedCrspKes).toBeCloseTo(38_758_196.01, 0);
+    expect(a.impliedCrspKes ?? 0).toBeCloseTo(38_758_196.01, 0);
     expect(a.suggestedConfidence).toBe("unverified");
+  });
+  it("does not return an implied CRSP or forward result when age-one depreciation is unresolved", () => {
+    const result = rev(2025, 17_000_000);
+    expect(result.impliedCrspKes).toBeNull();
+    expect(result.forwardVerification.recalculatedTaxesKes).toBeNull();
+    expect(result.missingInputs).toHaveLength(1);
   });
 });
 
@@ -65,5 +72,20 @@ describe("calibration and estimates", () => {
     const byYear = Object.fromEntries(est.map((e) => [e.manufacturingYear, e.estimatedTaxesKes]));
     expect(byYear[2022]).toBeCloseTo(10_912_500, -3);
     expect(byYear[2023]).toBeCloseTo(12_731_250, -3);
+  });
+  it("does not calculate an estimate for age one without an explicit depreciation assumption", () => {
+    const estimates = estimateMissingYears({
+      approvedCrspKes: 41_465_570,
+      crspSource: "calibrated",
+      importType: "direct",
+      taxCategoryCode: "LARGE_ENGINE",
+      assessmentYear: 2026,
+      manufacturingYears: [2025],
+      extraDepreciationPct: 0,
+      depRules,
+      taxRules,
+    });
+    expect(estimates[0]?.estimatedTaxesKes).toBeNull();
+    expect(estimates[0]?.warnings.some((warning) => warning.includes("needs an explicit depreciation assumption"))).toBe(true);
   });
 });

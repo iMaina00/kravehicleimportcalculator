@@ -10,7 +10,7 @@ import {
 } from "./chain";
 import type { ConfidenceLevel, ReverseInput, ReverseResult, ReverseStep } from "./types";
 
-const FORWARD_TOLERANCE_KES = 1;
+const DEFAULT_FORWARD_TOLERANCE_KES = 1;
 
 /**
  * Works a total tax figure backwards through the workbook formulas:
@@ -29,6 +29,13 @@ export function reverseEngineer(
   const warnings: string[] = [];
   const missingInputs: string[] = [];
   const steps: ReverseStep[] = [];
+  const toleranceKes = input.forwardToleranceKes ?? DEFAULT_FORWARD_TOLERANCE_KES;
+  if (!Number.isFinite(toleranceKes) || toleranceKes < 0) {
+    throw new Error("Forward verification tolerance must be a non-negative number.");
+  }
+  if (!Number.isFinite(input.finalTaxesKes) || input.finalTaxesKes <= 0) {
+    throw new Error("Quoted taxes must be a positive number.");
+  }
 
   const { chain, missingRules } = buildTaxChain(taxRules, input.taxCategoryCode, input.importType);
   if (!chain) {
@@ -49,6 +56,9 @@ export function reverseEngineer(
       );
     } else {
       depRate = Number(input.assumedDepreciationPct);
+      if (!Number.isFinite(depRate) || depRate < 0 || depRate >= 1) {
+        throw new Error("The assumed depreciation must be between 0% and 100%.");
+      }
       warnings.push(
         `ASSUMPTION: the workbook defines no ${input.importType} depreciation band for an age of ${input.ageYears} year(s). The assumed ${depRate * 100}% depreciation was supplied by the user; the implied CRSP is UNVERIFIED.`,
       );
@@ -85,6 +95,33 @@ export function reverseEngineer(
     value: customsValueKes,
   });
 
+  if (missingInputs.length > 0) {
+    warnings.push("No CRSP or forward verification is produced until the missing depreciation input is supplied.");
+    return {
+      chain,
+      totalComponents: input.totalComponents,
+      standardDepreciationPct: depRate,
+      depreciationLabel: dep.label,
+      depreciationRuleId: dep.ruleId,
+      extraDepreciationPct: input.extraDepreciationPct,
+      customsValueKes,
+      taxesFactor: variableFactor,
+      fixedTaxesKes: fixedKes,
+      impliedCrspKes: null,
+      roundingRange: null,
+      steps,
+      warnings,
+      missingInputs,
+      forwardVerification: {
+        recalculatedTaxesKes: null,
+        differenceKes: null,
+        toleranceKes,
+        withinTolerance: null,
+      },
+      suggestedConfidence: "unverified",
+    };
+  }
+
   const impliedCrsp = impliedCrspFromCustomsValue(chain, customsValueKes, depRate, input.extraDepreciationPct);
   steps.push({
     key: "implied_crsp",
@@ -97,7 +134,7 @@ export function reverseEngineer(
   const forwardCustoms = customsValueFromCrsp(chain, impliedCrsp, depRate, input.extraDepreciationPct);
   const recalculated = forwardTaxes(chain, forwardCustoms, input.totalComponents);
   const difference = recalculated - input.finalTaxesKes;
-  const withinTolerance = Math.abs(difference) <= FORWARD_TOLERANCE_KES;
+  const withinTolerance = Math.abs(difference) <= toleranceKes;
   if (!withinTolerance) {
     warnings.push(
       `REQUIRES VERIFICATION: forwarding the implied CRSP through the workbook formulas gives KES ${recalculated.toLocaleString("en-KE", { maximumFractionDigits: 2 })}, a difference of KES ${difference.toFixed(2)} from the quoted total.`,
@@ -120,7 +157,7 @@ export function reverseEngineer(
 
   // A matching forward calculation alone never proves an official CRSP.
   let suggestedConfidence: ConfidenceLevel = "unverified";
-  if (missingInputs.length === 0) {
+  if (missingInputs.length === 0 && withinTolerance) {
     suggestedConfidence = "calibrated";
     if (dep.ruleId === null && input.assumedDepreciationPct != null) suggestedConfidence = "unverified";
   } else {
@@ -145,7 +182,7 @@ export function reverseEngineer(
     forwardVerification: {
       recalculatedTaxesKes: recalculated,
       differenceKes: difference,
-      toleranceKes: FORWARD_TOLERANCE_KES,
+      toleranceKes,
       withinTolerance,
     },
     suggestedConfidence,
