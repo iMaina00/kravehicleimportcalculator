@@ -88,4 +88,12 @@ describe("calibration and estimates", () => {
     expect(estimates[0]?.estimatedTaxesKes).toBeNull();
     expect(estimates[0]?.warnings.some((warning) => warning.includes("needs an explicit depreciation assumption"))).toBe(true);
   });
+  it("does not average different reverse values within one manufacturing year", () => {
+    const report = calibrateReferences([
+      { referenceId: "one", manufacturingYear: 2022, impliedCrspKes: 40_000_000, isRounded: false, confidence: "calibrated" },
+      { referenceId: "two", manufacturingYear: 2022, impliedCrspKes: 44_000_000, isRounded: false, confidence: "calibrated" },
+    ], 5);
+    expect(report.byYear[0]?.impliedCrspKes).toBeNull();
+    expect(report.methods.model_year).toBeNull();
+  });
 });

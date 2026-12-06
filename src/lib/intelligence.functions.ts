@@ -39,6 +39,9 @@ const referenceSchema = z.object({
   sourceReference: z.string().trim().max(200).nullable().default(null),
   dateReceived: z.string().date().nullable().default(null),
   notes: z.string().trim().max(3000).nullable().default(null),
+}).refine((value) => value.assessmentYear >= value.manufacturingYear, {
+  message: "Assessment year must be the same as or later than manufacturing year.",
+  path: ["assessmentYear"],
 });
 
 type ReferenceInput = z.infer<typeof referenceSchema>;
@@ -119,6 +122,7 @@ export const saveIntelligenceReference = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => reverseSchema.parse(input))
   .handler(async ({ data, context }) => {
     const rules = await loadRules();
+    const preview = reverseEngineer(reverseInput(data.reference, data.forwardToleranceKes), rules.taxRules, rules.depreciationRules);
     const { data: reference, error } = await context.supabase
       .from("insider_tax_references")
       .insert({
@@ -145,7 +149,9 @@ export const saveIntelligenceReference = createServerFn({ method: "POST" })
         idf_kes: data.reference.idfKes,
         customs_value_kes: data.reference.customsValueKes,
         extra_depreciation_pct: data.reference.extraDepreciationPct,
-        standard_depreciation_pct: data.reference.assumedDepreciationPct,
+        standard_depreciation_pct: preview.depreciationRuleId === null
+          ? data.reference.assumedDepreciationPct
+          : preview.standardDepreciationPct,
         source_reference: data.reference.sourceReference,
         date_received: data.reference.dateReceived,
         notes: data.reference.notes,
@@ -259,9 +265,10 @@ export const getIntelligenceWorkspace = createServerFn({ method: "GET" })
 const calibrationSchema = z.object({
   referenceIds: z.array(z.string().uuid()).min(1).max(100),
   tolerancePct: z.number().positive().max(100),
+  weights: z.record(z.string().uuid(), z.number().positive().max(1_000_000)).optional(),
 });
 
-async function buildCalibration(supabase: any, referenceIds: string[], tolerancePct: number) {
+async function buildCalibration(supabase: any, referenceIds: string[], tolerancePct: number, weights: Record<string, number> = {}) {
   const [referenceQuery, reverseQuery] = await Promise.all([
     supabase.from("insider_tax_references").select("*").in("id", referenceIds),
     supabase.from("reverse_engineering_results").select("*").in("reference_id", referenceIds).order("created_at", { ascending: false }),
@@ -298,6 +305,7 @@ async function buildCalibration(supabase: any, referenceIds: string[], tolerance
       impliedCrspKes: reverse.inferred,
       isRounded: reference.is_rounded,
       confidence: reverse.confidence as CalibrationReference["confidence"],
+      weight: weights[reference.id] ?? 1,
     };
   });
   return {
@@ -311,7 +319,7 @@ async function buildCalibration(supabase: any, referenceIds: string[], tolerance
 export const previewIntelligenceCalibration = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => calibrationSchema.parse(input))
-  .handler(async ({ data, context }) => buildCalibration(context.supabase, data.referenceIds, data.tolerancePct));
+  .handler(async ({ data, context }) => buildCalibration(context.supabase, data.referenceIds, data.tolerancePct, data.weights));
 
 const approveSchema = calibrationSchema.extend({
   method: z.enum(["mean", "median", "weighted", "model_year"]),
@@ -324,7 +332,7 @@ export const approveIntelligenceCalibration = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => approveSchema.parse(input))
   .handler(async ({ data, context }) => {
     await requireAdmin(context.supabase, context.userId);
-    const calibration = await buildCalibration(context.supabase, data.referenceIds, data.tolerancePct);
+    const calibration = await buildCalibration(context.supabase, data.referenceIds, data.tolerancePct, data.weights);
     let value: number | null = null;
     if (data.method === "model_year") {
       value = calibration.report.byYear.find((item) => item.manufacturingYear === data.modelYear)?.impliedCrspKes ?? null;
@@ -370,7 +378,7 @@ export const approveIntelligenceCalibration = createServerFn({ method: "POST" })
       confidence: "calibrated",
       created_by: context.userId,
       manufacturing_year: data.method === "model_year" ? data.modelYear : null,
-      notes: data.notes ?? `Calibration includes ${includedRefs.length} reverse-engineered references.`,
+      notes: [data.notes, `Calibration includes ${includedRefs.length} reverse-engineered references.`, data.method === "weighted" ? `Weights: ${JSON.stringify(data.weights ?? {})}` : null].filter(Boolean).join(" "),
     }).select("id").single();
     if (valueError || !pendingValue) throw new Error(valueError?.message ?? "Could not save the calibration version.");
     const approvedAt = new Date().toISOString();

@@ -118,7 +118,7 @@ export interface CalibrationReport {
   tolerancePct: number;
   outliers: CalibrationReference[];
   status: "consistent" | "inconsistent";
-  byYear: { manufacturingYear: number; impliedCrspKes: number; referenceIds: string[] }[];
+  byYear: { manufacturingYear: number; impliedCrspKes: number | null; referenceIds: string[]; values: number[] }[];
   methods: Record<Exclude<CalibrationMethod, "model_year">, number> & { model_year: number | null };
   recommendedMethod: CalibrationMethod;
   requiresUserApproval: true;

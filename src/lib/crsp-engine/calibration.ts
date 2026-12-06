@@ -59,11 +59,17 @@ export function calibrateReferences(
   }
   const byYear = [...byYearMap.entries()]
     .sort(([a], [b]) => a - b)
-    .map(([year, refs]) => ({
-      manufacturingYear: year,
-      impliedCrspKes: mean(refs.map((r) => r.impliedCrspKes)),
-      referenceIds: refs.map((r) => r.referenceId),
-    }));
+    .map(([year, refs]) => {
+      const yearValues = refs.map((reference) => reference.impliedCrspKes);
+      const hasOneValue = new Set(yearValues).size === 1;
+      if (!hasOneValue) warnings.push(`Manufacturing year ${year} has different implied CRSP values. No year-specific value is calculated; review each source separately.`);
+      return {
+        manufacturingYear: year,
+        impliedCrspKes: hasOneValue ? yearValues[0] ?? null : null,
+        referenceIds: refs.map((reference) => reference.referenceId),
+        values: yearValues,
+      };
+    });
 
   if (byYear.length > 1 && spreadPct > tolerancePct) {
     warnings.push(
@@ -77,7 +83,7 @@ export function calibrateReferences(
     weightSum > 0 ? references.reduce((acc, r, i) => acc + r.impliedCrspKes * weights[i]!, 0) / weightSum : m;
 
   const singleYear = byYear.length === 1;
-  const modelYearValue: number | null = singleYear ? byYear[0]!.impliedCrspKes : null;
+  const modelYearValue: number | null = singleYear ? byYear[0]?.impliedCrspKes ?? null : null;
   if (singleYear) {
     warnings.push(
       "Only one manufacturing year is referenced, so a single calibration value stands for that year only - it must not be applied to other years.",
