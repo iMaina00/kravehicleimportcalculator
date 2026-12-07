@@ -1,8 +1,8 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Activity, ArrowLeftRight, BadgeCheck, BookOpenText, CarFront, ChartNoAxesCombined, CircleAlert, ClipboardList, Download, FileSpreadsheet, FileText, Gauge, LogOut, Search, ShieldCheck, SlidersHorizontal, UsersRound } from "lucide-react";
+import { Activity, ArrowLeftRight, BadgeCheck, BookOpenText, ChartNoAxesCombined, CircleAlert, ClipboardList, Download, FileSpreadsheet, FileText, Gauge, LogOut, Search, ShieldCheck, SlidersHorizontal, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,8 @@ import {
   updateIntelligenceSettings,
 } from "@/lib/intelligence.functions";
 import { downloadExport, toCsv, toXlsx, type ExportSheet } from "@/lib/crsp-engine/exports";
-import type { ReverseResult } from "@/lib/crsp-engine/types";
+import type { CalibrationReport, ReverseResult } from "@/lib/crsp-engine/types";
+import type { ImportType } from "@/lib/calculator/types";
 import { useSessionState } from "@/components/auth/SessionContext";
 import { cn } from "@/lib/utils";
 
@@ -105,15 +106,22 @@ function toExportSheets(data: Workspace): ExportSheet[] {
     { name: "Reverse history", columns: Object.keys(reverses[0] ?? { id: "", reference_id: "", created_at: "" }).map((key) => ({ key, label: key.replaceAll("_", " ") })), rows: reverses },
     { name: "Calibrations", columns: Object.keys(calibrations[0] ?? { id: "", group_id: "", method: "" }).map((key) => ({ key, label: key.replaceAll("_", " ") })), rows: calibrations },
     { name: "Estimates", columns: Object.keys(estimates[0] ?? { id: "", group_id: "", manufacturing_year: "" }).map((key) => ({ key, label: key.replaceAll("_", " ") })), rows: estimates },
-    { name: "Audit history", columns: Object.keys(audit[0] ?? { id: "", created_at: "", action: "" }).map((key) => ({ key, label: key.replaceAll("_", " ") })), rows: audit },
+      { name: "Audit history", columns: Object.keys(audit[0] ?? { id: "", created_at: "", action: "" }).map((key) => ({ key, label: key.replaceAll("_", " ") })), rows: audit },
+      { name: "History", columns: [
+        { key: "date", label: "Date" }, { key: "type", label: "Record type" }, { key: "detail", label: "Details" }, { key: "amount", label: "Value KES" },
+      ], rows: [
+        ...reverses.map((row) => ({ date: row.created_at, type: "Reverse calculation", detail: `${row.confidence} · ${row.vehicle} · year ${row.manufacturing_year ?? "—"}`, amount: row.implied_crsp_kes })),
+        ...estimates.map((row) => ({ date: String(row["id"] ?? ""), type: "Missing-year estimate", detail: `${row.manufacturing_year} · ${row.status}`, amount: row.estimated_taxes_kes })),
+        ...audit.map((row) => ({ date: row.created_at, type: "Audit record", detail: `${row.action} ${row.entity}`, amount: null })),
+      ] },
   ];
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, children }: { label: string; children: ReactNode }) {
   return <div className="space-y-1.5"><Label>{label}</Label>{children}</div>;
 }
 
-function SelectField({ value, onChange, children, ariaLabel }: { value: string; onChange: (value: string) => void; children: React.ReactNode; ariaLabel: string }) {
+function SelectField({ value, onChange, children, ariaLabel }: { value: string; onChange: (value: string) => void; children: ReactNode; ariaLabel: string }) {
   return <select aria-label={ariaLabel} className="glass-field h-10 w-full rounded-md border border-input px-3 text-sm text-foreground" value={value} onChange={(event) => onChange(event.target.value)}>{children}</select>;
 }
 
@@ -127,7 +135,7 @@ export function IntelligenceWorkspace({ data }: { data: Workspace }) {
   const exportSheets = useMemo(() => toExportSheets(data), [data]);
 
   function exportCurrentCsv() {
-    const sheet = exportSheets.find((item) => item.name === (view === "references" ? "References" : view === "calibration" ? "Calibrations" : view === "estimates" ? "Estimates" : view === "history" ? "Reverse history" : "References"));
+    const sheet = exportSheets.find((item) => item.name === (view === "calibration" ? "Calibrations" : view === "estimates" ? "Estimates" : view === "history" ? "History" : view === "reverse" ? "Reverse history" : "References"));
     if (!sheet) return;
     downloadExport(`crsp-intelligence-${sheet.name.toLowerCase().replaceAll(" ", "-")}.csv`, new Blob([toCsv(sheet)], { type: "text/csv;charset=utf-8" }));
     setExportOpen(false);
@@ -221,7 +229,7 @@ function Dashboard({ data, latestReverseByRef, onNavigate }: { data: Workspace; 
     query: term, makes: [], models: [], trims: [], fuels: [], transmissions: [], drives: [], bodies: [], seats: [], modelNumbers: [],
     ccMin: null, ccMax: null, crspMin: null, crspMax: null, sort: "crsp_desc", limit: 8, offset: 0,
   } }) });
-  const confirmedRefs = [...latestReverseByRef.values()].filter((row) => Number.isFinite(Number(row.inferred_crsp_kes))).length;
+  const confirmedRefs = [...latestReverseByRef.values()].filter((row) => row.inferred_crsp_kes != null && Number.isFinite(Number(row.inferred_crsp_kes))).length;
 
   return <div className="space-y-5">
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -401,14 +409,14 @@ function CalibrationPanel({ data, latestReverseByRef }: { data: Workspace; lates
   const [modelYear, setModelYear] = useState("");
   const [weights, setWeights] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState("");
-  const [report, setReport] = useState<Awaited<ReturnType<ReturnType<typeof useServerFn<typeof previewIntelligenceCalibration>>>> | null>(null);
+  const [report, setReport] = useState<CalibrationReport | null>(null);
   const previewFn = useServerFn(previewIntelligenceCalibration);
   const approveFn = useServerFn(approveIntelligenceCalibration);
   const queryClient = useQueryClient();
   const selected = candidates.filter((row) => `${row.make.toLocaleLowerCase()}|${row.model.toLocaleLowerCase()}|${(row.variant ?? "").toLocaleLowerCase()}|${row.engine_cc ?? ""}|${(row.fuel ?? "").toLocaleLowerCase()}` === vehicleKey);
-  const previews = useMutation({ mutationFn: () => previewFn({ data: { referenceIds: selectedIds, tolerancePct: data.settings.calibrationTolerancePct } }), onSuccess: setReport, onError: (error) => toast.error(error.message) });
-  const approve = useMutation({ mutationFn: () => approveFn({ data: { referenceIds: selectedIds, tolerancePct: data.settings.calibrationTolerancePct, method, modelYear: method === "model_year" ? Number(modelYear) : null, notes: notes || null } }), onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ["intelligence", "workspace"] }); toast.success("Approved calibration saved as a new version"); }, onError: (error) => toast.error(error.message) });
-  const reportData = report as unknown as { report?: { count: number; meanKes: number; medianKes: number; minKes: number; maxKes: number; standardDeviationKes: number; spreadPct: number; status: string; outliers: unknown[]; byYear: { manufacturingYear: number; impliedCrspKes: number; referenceIds: string[] }[]; methods: Record<string, number | null>; warnings: string[] } } | null;
+  const selectedWeights = Object.fromEntries(selectedIds.map((id) => [id, Number(weights[id] ?? "1")]));
+  const previews = useMutation({ mutationFn: () => previewFn({ data: { referenceIds: selectedIds, tolerancePct: data.settings.calibrationTolerancePct, weights: selectedWeights } }), onSuccess: (value) => setReport(value.report), onError: (error) => toast.error(error.message) });
+  const approve = useMutation({ mutationFn: () => approveFn({ data: { referenceIds: selectedIds, tolerancePct: data.settings.calibrationTolerancePct, weights: selectedWeights, method, modelYear: method === "model_year" ? Number(modelYear) : null, notes: notes || null } }), onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ["intelligence", "workspace"] }); toast.success("Approved calibration saved as a new version"); }, onError: (error) => toast.error(error.message) });
 
   return <div className="space-y-5">
     <Card><CardHeader><CardTitle className="text-base">Select source assessments</CardTitle><p className="text-sm text-muted-foreground">Calibration values are proposals; this page never averages or approves them silently.</p></CardHeader><CardContent className="space-y-4">
@@ -426,15 +434,15 @@ function CalibrationPanel({ data, latestReverseByRef }: { data: Workspace; lates
       <div className="flex flex-wrap items-center gap-2"><Button variant="outline" onClick={() => { if (selected.length > 0) setSelectedIds(selected.map((row) => row.id)); }} disabled={selected.length === 0}>Select all shown</Button><Button onClick={() => previews.mutate()} disabled={selectedIds.length === 0 || previews.isPending}><ChartNoAxesCombined />{previews.isPending ? "Comparing…" : "Compare selected references"}</Button></div>
     </CardContent></Card>
 
-    {reportData?.report && <Card><CardHeader><CardTitle className="text-base">Calibration comparison</CardTitle><p className="text-sm text-muted-foreground">{reportData.report.count} sources · {reportData.report.status} · spread {reportData.report.spreadPct.toFixed(2)}%</p></CardHeader><CardContent className="space-y-4">
-      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">{[["Mean", reportData.report.meanKes], ["Median", reportData.report.medianKes], ["Minimum", reportData.report.minKes], ["Maximum", reportData.report.maxKes], ["Std. deviation", reportData.report.standardDeviationKes]].map(([label, amount]) => <div key={String(label)} className="glass-chip rounded-md border border-border p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-sm font-semibold tabular-nums">{money(Number(amount))}</p></div>)}</div>
-      {reportData.report.warnings.map((warning) => <p key={warning} className="flex items-start gap-2 text-xs text-muted-foreground"><CircleAlert className="h-4 w-4 shrink-0" />{warning}</p>)}
+    {report && <Card><CardHeader><CardTitle className="text-base">Calibration comparison</CardTitle><p className="text-sm text-muted-foreground">{report.count} sources · {report.status} · spread {report.spreadPct.toFixed(2)}%</p></CardHeader><CardContent className="space-y-4">
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">{[["Mean", report.meanKes], ["Median", report.medianKes], ["Minimum", report.minKes], ["Maximum", report.maxKes], ["Std. deviation", report.standardDeviationKes]].map(([label, amount]) => <div key={String(label)} className="glass-chip rounded-md border border-border p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-sm font-semibold tabular-nums">{money(Number(amount))}</p></div>)}</div>
+      {report.warnings.map((warning) => <p key={warning} className="flex items-start gap-2 text-xs text-muted-foreground"><CircleAlert className="h-4 w-4 shrink-0" />{warning}</p>)}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Candidate method"><SelectField ariaLabel="Calibration method" value={method} onChange={(value) => setMethod(value as typeof method)}><option value="mean">Mean</option><option value="median">Median</option><option value="weighted">Weighted average (set weights above)</option><option value="model_year">Manufacturing-year specific</option></SelectField></Field>
-        {method === "model_year" && <Field label="Manufacturing year"><SelectField ariaLabel="Manufacturing year for calibration" value={modelYear} onChange={setModelYear}><option value="">Choose year</option>{reportData.report.byYear.map((item) => <option key={item.manufacturingYear} value={item.manufacturingYear}>{item.manufacturingYear} · {money(item.impliedCrspKes)}</option>)}</SelectField></Field>}
+        {method === "model_year" && <Field label="Manufacturing year"><SelectField ariaLabel="Manufacturing year for calibration" value={modelYear} onChange={setModelYear}><option value="">Choose year</option>{report.byYear.map((item) => <option key={item.manufacturingYear} disabled={item.impliedCrspKes == null} value={item.manufacturingYear}>{item.manufacturingYear} · {item.impliedCrspKes == null ? "Conflicting references" : money(item.impliedCrspKes)}</option>)}</SelectField></Field>}
       </div>
       <Field label="Approval notes (optional)"><Input maxLength={1000} value={notes} onChange={(event) => setNotes(event.target.value)} /></Field>
-      <div className="rounded-md border border-border p-3 text-xs text-muted-foreground">Method value: {method === "model_year" ? (reportData.report.byYear.find((item) => item.manufacturingYear === Number(modelYear)) ? money(reportData.report.byYear.find((item) => item.manufacturingYear === Number(modelYear))?.impliedCrspKes) : "Choose a year") : money(reportData.report.methods[method])}. Approval requires an administrator and creates a new, audited version.</div>
+      <div className="rounded-md border border-border p-3 text-xs text-muted-foreground">Method value: {method === "model_year" ? (report.byYear.find((item) => item.manufacturingYear === Number(modelYear))?.impliedCrspKes == null ? "Choose a year without conflicting references" : money(report.byYear.find((item) => item.manufacturingYear === Number(modelYear))?.impliedCrspKes)) : money(report.methods[method])}. Approval requires an administrator and creates a new, audited version.</div>
       <Button disabled={!data.isAdmin || (method === "model_year" && !modelYear) || approve.isPending} onClick={() => approve.mutate()}><ShieldCheck />{!data.isAdmin ? "Admin approval required" : approve.isPending ? "Approving…" : "Approve selected method"}</Button>
     </CardContent></Card>}
   </div>;
@@ -446,7 +454,7 @@ function EstimatesPanel({ data, approvedValues }: { data: Workspace; approvedVal
   const [assessmentYear, setAssessmentYear] = useState(String(data.settings.assessmentYear));
   const [extra, setExtra] = useState("0");
   const [assumption, setAssumption] = useState("");
-  const [result, setResult] = useState<Awaited<ReturnType<ReturnType<typeof useServerFn<typeof estimateIntelligenceYears>>>> | null>(null);
+  const [result, setResult] = useState<{ result: { manufacturingYear: number; ageYears: number; depreciationLabel: string; standardDepreciationPct: number | null; assumedDepreciationPct: number | null; depreciationDefined: boolean; estimatedTaxesKes: number | null; warnings: string[] }[]; savedCount: number } | null>(null);
   const estimateFn = useServerFn(estimateIntelligenceYears);
   const queryClient = useQueryClient();
   const mutation = useMutation({ mutationFn: () => estimateFn({ data: {
@@ -456,7 +464,7 @@ function EstimatesPanel({ data, approvedValues }: { data: Workspace; approvedVal
     extraDepreciationPct: Number(extra) / 100,
     assumedDepreciationPct: assumption === "" ? null : Number(assumption) / 100,
   } }), onSuccess: async (value) => { setResult(value); await queryClient.invalidateQueries({ queryKey: ["intelligence", "workspace"] }); }, onError: (error) => toast.error(error.message) });
-  const output = result as unknown as { result: { manufacturingYear: number; ageYears: number; depreciationLabel: string; standardDepreciationPct: number | null; assumedDepreciationPct: number | null; depreciationDefined: boolean; estimatedTaxesKes: number | null; warnings: string[] }[]; savedCount: number } | null;
+  const output = result;
 
   return <div className="space-y-5">
     <Card><CardHeader><CardTitle className="text-base">Estimate missing manufacturing years</CardTitle><p className="text-sm text-muted-foreground">Requires an administrator-approved CRSP calibration. Every tax result remains an estimate.</p></CardHeader><CardContent>

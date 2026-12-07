@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
-import { Car, Landmark, ListChecks } from "lucide-react";
+import { BrainCircuit, Car, Landmark, ListChecks } from "lucide-react";
 import { VehicleSearch, type SelectedRecord } from "@/components/VehicleSearch";
 import { CrspVehicleSearch } from "@/components/crsp/CrspVehicleSearch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { CalculationResult, CategoryCode, ImportType } from "@/lib/calculator/types";
+import { useSessionState } from "@/components/auth/SessionContext";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -83,6 +84,7 @@ function StepHeading({
 }
 
 function Index() {
+  const { email, isReady } = useSessionState();
   const [record, setRecord] = useState<SelectedRecord | null>(null);
   const [tab, setTab] = useState("vehicle");
   const [importType, setImportType] = useState<ImportType>("direct");
@@ -198,6 +200,19 @@ function Index() {
             </span>
           </Link>
           <div className="flex items-center gap-2">
+            <Link
+              to={email ? "/intelligence" : "/auth"}
+              className="glass-chip hidden rounded-full border border-border px-3.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-white/10 sm:inline-flex"
+            >
+              {isReady && email ? "CRSP Intelligence" : "Sign in"}
+            </Link>
+            <Link
+              to={email ? "/intelligence" : "/auth"}
+              className="glass-chip inline-flex rounded-full border border-border p-2 text-foreground transition-colors hover:bg-white/10 sm:hidden"
+              aria-label={isReady && email ? "Open CRSP Intelligence" : "Sign in"}
+            >
+              <BrainCircuit className="h-4 w-4" />
+            </Link>
             <Link
               to="/rules"
               className="glass-chip hidden rounded-full border border-border px-3.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-white/10 sm:inline-block"
