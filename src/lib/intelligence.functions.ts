@@ -1,11 +1,15 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { reverseEngineer } from "@/lib/crsp-engine/reverse";
 import { calibrateReferences } from "@/lib/crsp-engine/calibration";
 import { estimateMissingYears } from "@/lib/crsp-engine/estimate";
 import type { CategoryCode, DepreciationRule, ImportType, TaxRule } from "@/lib/calculator/types";
 import type { CalibrationMethod, CalibrationReference, EstimateInput, ReverseInput, ReverseResult } from "@/lib/crsp-engine/types";
+import type { Database, Json } from "@/integrations/supabase/types";
+
+type IntelligenceClient = SupabaseClient<Database>;
 
 const categoryCodes = [
   "UNDER_1500CC", "OVER_1500CC", "LARGE_ENGINE", "ELECTRIC_PASSENGER", "SCHOOL_BUS_PUBLIC",
@@ -66,18 +70,18 @@ async function loadRules() {
   return loadActiveRuleSet();
 }
 
-async function isAdmin(supabase: any, userId: string): Promise<boolean> {
+async function isAdmin(supabase: IntelligenceClient, userId: string): Promise<boolean> {
   const { data, error } = await supabase.from("user_roles").select("role").eq("user_id", userId);
   if (error) throw new Error("Could not check account permissions.");
   return (data ?? []).some((row: { role: string }) => row.role === "admin");
 }
 
-async function requireAdmin(supabase: any, userId: string): Promise<void> {
+async function requireAdmin(supabase: IntelligenceClient, userId: string): Promise<void> {
   if (!(await isAdmin(supabase, userId))) throw new Error("Administrator access is required for this action.");
 }
 
 async function reverseAndSave(
-  supabase: any,
+  supabase: IntelligenceClient,
   reference: ReferenceInput,
   referenceId: string,
   actorId: string,
@@ -86,7 +90,6 @@ async function reverseAndSave(
   depreciationRules: DepreciationRule[],
 ): Promise<ReverseResult> {
   const result = reverseEngineer(reverseInput(reference, forwardToleranceKes), taxRules, depreciationRules);
-  if (result.impliedCrspKes === null) return result;
   const { error } = await supabase.from("reverse_engineering_results").insert({
     created_by: actorId,
     reference_id: referenceId,
@@ -233,8 +236,8 @@ export const getIntelligenceWorkspace = createServerFn({ method: "GET" })
       context.supabase.from("user_roles").select("role").eq("user_id", context.userId),
       loadRules(),
     ]);
-    for (const result of [references, reverses, groups, values, estimates, audit, settings, roleRows]) {
-      if (result.error) throw new Error("Could not load saved CRSP Intelligence data.");
+    if ([references.error, reverses.error, groups.error, values.error, estimates.error, audit.error, settings.error, roleRows.error].some(Boolean)) {
+      throw new Error("Could not load saved CRSP Intelligence data.");
     }
     const configRows = settings.data ?? [];
     const activeConfig = configRows.find((row) => row.status === "active");
@@ -248,9 +251,9 @@ export const getIntelligenceWorkspace = createServerFn({ method: "GET" })
       audit: audit.data ?? [],
       ruleVersions: configRows,
       settings: {
-        assessmentYear: config?.assessmentYear ?? 2026,
-        calibrationTolerancePct: config?.calibrationTolerancePct ?? 5,
-        forwardToleranceKes: config?.forwardToleranceKes ?? 1,
+        assessmentYear: config?.["assessmentYear"] ?? 2026,
+        calibrationTolerancePct: config?.["calibrationTolerancePct"] ?? 5,
+        forwardToleranceKes: config?.["forwardToleranceKes"] ?? 1,
       },
       isAdmin: (roleRows.data ?? []).some((row) => row.role === "admin"),
       activeDatasetName: rules.datasetName,
@@ -268,21 +271,27 @@ const calibrationSchema = z.object({
   weights: z.record(z.string().uuid(), z.number().positive().max(1_000_000)).optional(),
 });
 
-async function buildCalibration(supabase: any, referenceIds: string[], tolerancePct: number, weights: Record<string, number> = {}) {
+async function buildCalibration(supabase: IntelligenceClient, referenceIds: string[], tolerancePct: number, weights: Record<string, number> = {}) {
   const [referenceQuery, reverseQuery] = await Promise.all([
     supabase.from("insider_tax_references").select("*").in("id", referenceIds),
     supabase.from("reverse_engineering_results").select("*").in("reference_id", referenceIds).order("created_at", { ascending: false }),
   ]);
   if (referenceQuery.error || reverseQuery.error) throw new Error("Could not load the selected reference calculations.");
-  const latest = new Map<string, { inferred: number; confidence: string }>();
+  const latest = new Map<string, { inferred: number | null; confidence: string }>();
   for (const row of reverseQuery.data ?? []) {
-    if (row.reference_id && !latest.has(row.reference_id) && Number.isFinite(Number(row.inferred_crsp_kes))) {
-      latest.set(row.reference_id, { inferred: Number(row.inferred_crsp_kes), confidence: row.confidence });
+    if (row.reference_id && !latest.has(row.reference_id)) {
+      latest.set(row.reference_id, {
+        inferred: row.inferred_crsp_kes == null || !Number.isFinite(Number(row.inferred_crsp_kes)) ? null : Number(row.inferred_crsp_kes),
+        confidence: row.confidence,
+      });
     }
   }
-  const selected = (referenceQuery.data ?? []).filter((reference) => latest.has(reference.id));
+  const selected = referenceQuery.data ?? [];
   if (selected.length !== referenceIds.length) {
-    throw new Error("Run a reverse calculation for every selected tax reference before calibrating.");
+    throw new Error("One or more selected tax references could not be found.");
+  }
+  if (selected.some((reference) => latest.get(reference.id)?.inferred == null)) {
+    throw new Error("Run a complete reverse calculation for every selected tax reference before calibrating.");
   }
   const first = selected[0];
   if (!first) throw new Error("Select reference records for one vehicle.");
@@ -298,7 +307,7 @@ async function buildCalibration(supabase: any, referenceIds: string[], tolerance
   if (!sameVehicle) throw new Error("Calibration references must match one vehicle and one import/tax category.");
   const calibrationReferences: CalibrationReference[] = selected.map((reference) => {
     const reverse = latest.get(reference.id);
-    if (!reverse) throw new Error("A selected reference has no completed reverse calculation.");
+    if (!reverse || reverse.inferred == null) throw new Error("A selected reference has no completed reverse calculation.");
     return {
       referenceId: reference.id,
       manufacturingYear: reference.manufacturing_year,
@@ -435,20 +444,43 @@ export const estimateIntelligenceYears = createServerFn({ method: "POST" })
       taxRules: rules.taxRules,
     };
     const result = estimateMissingYears(input);
-    const insertRows = result.filter((item) => item.estimatedTaxesKes !== null).map((item) => ({
-      group_id: group.id,
-      manufacturing_year: item.manufacturingYear,
-      age_years: item.ageYears,
-      standard_depreciation_pct: item.standardDepreciationPct,
-      extra_depreciation_pct: item.extraDepreciationPct,
-      crsp_source: input.crspSource,
-      crsp_kes: item.crspKes,
-      estimated_taxes_kes: item.estimatedTaxesKes,
-      status: "estimated",
-      assessment_year: data.assessmentYear,
-      calculation_input: { ...input, calibrationValueId: value.id, sourceReferenceIds: value.includes_reference_ids, workbookVersions: { tax: rules.taxRuleVersionId, depreciation: rules.depreciationVersionId }, result: item },
-      notes: item.warnings.join(" ") || "Provisional estimate; not a confirmed tax figure.",
-    }));
+    const insertRows = result.flatMap((item) => {
+      if (item.estimatedTaxesKes === null) return [];
+      const calculationInput: Json = {
+        approvedCrspKes: input.approvedCrspKes,
+        crspSource: input.crspSource,
+        importType: input.importType,
+        taxCategoryCode: input.taxCategoryCode,
+        assessmentYear: input.assessmentYear,
+        manufacturingYear: item.manufacturingYear,
+        extraDepreciationPct: item.extraDepreciationPct,
+        assumedDepreciationPct: item.assumedDepreciationPct,
+        calibrationValueId: value.id,
+        sourceReferenceIds: value.includes_reference_ids,
+        workbookVersions: { tax: rules.taxRuleVersionId, depreciation: rules.depreciationVersionId },
+        result: {
+          ageYears: item.ageYears,
+          standardDepreciationPct: item.standardDepreciationPct,
+          depreciationDefined: item.depreciationDefined,
+          estimatedTaxesKes: item.estimatedTaxesKes,
+          warnings: item.warnings,
+        },
+      };
+      return [{
+        group_id: group.id,
+        manufacturing_year: item.manufacturingYear,
+        age_years: item.ageYears,
+        standard_depreciation_pct: item.standardDepreciationPct,
+        extra_depreciation_pct: item.extraDepreciationPct,
+        crsp_source: input.crspSource,
+        crsp_kes: item.crspKes,
+        estimated_taxes_kes: item.estimatedTaxesKes,
+        status: "estimated",
+        assessment_year: data.assessmentYear,
+        calculation_input: calculationInput,
+        notes: item.warnings.join(" ") || "Provisional estimate; not a confirmed tax figure.",
+      }];
+    });
     let savedCount = 0;
     if (insertRows.length > 0) {
       const { data: saved, error } = await context.supabase.from("missing_year_estimates").insert(insertRows).select("id");

@@ -21,7 +21,7 @@ export const Route = createFileRoute("/_authenticated/intelligence")({
   }),
   loader: ({ context }) => context.queryClient.ensureQueryData(intelligenceQuery),
   pendingComponent: () => <div className="p-8 text-sm text-muted-foreground">Loading CRSP Intelligence…</div>,
-  errorComponent: ({ error }) => <main className="mx-auto max-w-3xl px-4 py-16"><h1 className="font-display text-xl font-semibold">CRSP Intelligence did not load</h1><p role="alert" className="mt-2 text-sm text-muted-foreground">{error.message}</p></main>,
+  errorComponent: ({ error }) => <main className="mx-auto max-w-3xl px-4 py-16"><h1 className="font-display text-xl font-semibold">CRSP Intelligence did not load</h1><p role="alert" className="mt-2 text-sm text-muted-foreground">{error instanceof Error ? error.message : String(error)}</p></main>,
   component: IntelligenceRoute,
 });
 

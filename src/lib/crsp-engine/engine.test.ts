@@ -57,8 +57,8 @@ describe("calibration and estimates", () => {
   it("2021+2024 mean ≈ 41,465,570 and missing years estimate", () => {
     const rep = calibrateReferences(
       [
-        { referenceId: "a", manufacturingYear: 2021, impliedCrspKes: rev(2021, 9_000_000).impliedCrspKes, isRounded: true, confidence: "calibrated" },
-        { referenceId: "b", manufacturingYear: 2024, impliedCrspKes: rev(2024, 14_700_000).impliedCrspKes, isRounded: true, confidence: "calibrated" },
+        { referenceId: "a", manufacturingYear: 2021, impliedCrspKes: rev(2021, 9_000_000).impliedCrspKes ?? 0, isRounded: true, confidence: "calibrated" },
+        { referenceId: "b", manufacturingYear: 2024, impliedCrspKes: rev(2024, 14_700_000).impliedCrspKes ?? 0, isRounded: true, confidence: "calibrated" },
       ],
       5,
     );

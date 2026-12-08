@@ -17,7 +17,8 @@ describe("Intelligence exports", () => {
   it("creates an Excel workbook with a safe inline-text cell and numeric cell", () => {
     const files = unzipSync(toXlsx([sample]));
     const sheet = new TextDecoder().decode(files["xl/worksheets/sheet1.xml"]);
-    expect(sheet).toContain("<is><t xml:space=\"preserve\">=HYPERLINK(&quot;");
+    expect(sheet).toContain("<c r=\"A2\" t=\"inlineStr\"><is><t xml:space=\"preserve\">=HYPERLINK(\"https://example.test\")</t></is></c>");
+    expect(sheet).not.toContain("<f>");
     expect(sheet).toContain("<c r=\"B2\"><v>17000000</v></c>");
   });
 

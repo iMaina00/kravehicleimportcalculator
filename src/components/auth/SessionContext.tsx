@@ -20,7 +20,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const { data: subscription } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
       if (active) setSession({ email: nextSession?.user.email ?? null, isReady: true });
-      router.invalidate();
+      void router.invalidate();
       if (event !== "SIGNED_OUT") void queryClient.invalidateQueries();
     });
     void supabase.auth.getUser().then(({ data }) => {

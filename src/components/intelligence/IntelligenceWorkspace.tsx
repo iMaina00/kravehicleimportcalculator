@@ -89,7 +89,7 @@ function toExportSheets(data: Workspace): ExportSheet[] {
     confidence: row.confidence, approved_at: row.approved_at, notes: row.notes,
   }));
   const estimates = data.estimates.map((row) => ({
-    id: row.id, group_id: row.group_id, manufacturing_year: row.manufacturing_year,
+    id: row.id, created_at: row.created_at, group_id: row.group_id, manufacturing_year: row.manufacturing_year,
     assessment_year: row.assessment_year, age_years: row.age_years,
     standard_depreciation_pct: row.standard_depreciation_pct == null ? null : Number(row.standard_depreciation_pct) * 100,
     extra_depreciation_pct: Number(row.extra_depreciation_pct) * 100,
@@ -111,7 +111,7 @@ function toExportSheets(data: Workspace): ExportSheet[] {
         { key: "date", label: "Date" }, { key: "type", label: "Record type" }, { key: "detail", label: "Details" }, { key: "amount", label: "Value KES" },
       ], rows: [
         ...reverses.map((row) => ({ date: row.created_at, type: "Reverse calculation", detail: `${row.confidence} · ${row.vehicle} · year ${row.manufacturing_year ?? "—"}`, amount: row.implied_crsp_kes })),
-        ...estimates.map((row) => ({ date: String(row["id"] ?? ""), type: "Missing-year estimate", detail: `${row.manufacturing_year} · ${row.status}`, amount: row.estimated_taxes_kes })),
+        ...estimates.map((row) => ({ date: String(row["created_at"] ?? ""), type: "Missing-year estimate", detail: `${row.manufacturing_year} · ${row.status}`, amount: row.estimated_taxes_kes })),
         ...audit.map((row) => ({ date: row.created_at, type: "Audit record", detail: `${row.action} ${row.entity}`, amount: null })),
       ] },
   ];
@@ -142,7 +142,9 @@ export function IntelligenceWorkspace({ data }: { data: Workspace }) {
   }
 
   function exportWorkbook() {
-    downloadExport("crsp-intelligence-report.xlsx", new Blob([toXlsx(exportSheets)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+    const bytes = toXlsx(exportSheets);
+    const buffer = bytes.slice().buffer as ArrayBuffer;
+    downloadExport("crsp-intelligence-report.xlsx", new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
     setExportOpen(false);
   }
 
@@ -160,7 +162,7 @@ export function IntelligenceWorkspace({ data }: { data: Workspace }) {
     return map;
   }, [data.reverses]);
   const approvedValues = data.calibratedValues.filter((row) => row.approved_at != null);
-  const selectedView = navigation.find((item) => item.id === view) ?? navigation[0];
+  const selectedViewLabel = navigation.find((item) => item.id === view)?.label ?? "Overview";
 
   return (
     <main className="mx-auto max-w-[1440px] px-3 pb-16 pt-3 sm:px-5 sm:pt-5 lg:px-8">
@@ -199,7 +201,7 @@ export function IntelligenceWorkspace({ data }: { data: Workspace }) {
 
         <section className="min-w-0">
           <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-            <div><p className="text-xs font-medium uppercase text-muted-foreground">CRSP Intelligence</p><h1 className="mt-1 font-display text-2xl font-bold sm:text-3xl">{selectedView.label}</h1></div>
+            <div><p className="text-xs font-medium uppercase text-muted-foreground">CRSP Intelligence</p><h1 className="mt-1 font-display text-2xl font-bold sm:text-3xl">{selectedViewLabel}</h1></div>
             {data.isAdmin ? <Badge variant="outline"><ShieldCheck className="mr-1 h-3 w-3" />Administrator</Badge> : <Badge variant="outline">Member access</Badge>}
           </div>
           {view === "dashboard" && <Dashboard data={data} latestReverseByRef={latestReverseByRef} onNavigate={setView} />}
@@ -207,7 +209,7 @@ export function IntelligenceWorkspace({ data }: { data: Workspace }) {
           {view === "calibration" && <CalibrationPanel data={data} latestReverseByRef={latestReverseByRef} />}
           {view === "references" && <ReferencesPanel data={data} latestReverseByRef={latestReverseByRef} />}
           {view === "estimates" && <EstimatesPanel data={data} approvedValues={approvedValues} />}
-          {view === "history" && <HistoryPanel data={data} latestReverseByRef={latestReverseByRef} />}
+          {view === "history" && <HistoryPanel data={data} />}
           {view === "rules" && <RulesPanel data={data} />}
         </section>
       </div>
@@ -398,7 +400,10 @@ function ReferencesPanel({ data, latestReverseByRef }: { data: Workspace; latest
 }
 
 function CalibrationPanel({ data, latestReverseByRef }: { data: Workspace; latestReverseByRef: Map<string, Workspace["reverses"][number]> }) {
-  const candidates = data.references.filter((row) => Number.isFinite(Number(latestReverseByRef.get(row.id)?.inferred_crsp_kes)));
+  const candidates = data.references.filter((row) => {
+    const inferred = latestReverseByRef.get(row.id)?.inferred_crsp_kes;
+    return inferred != null && Number.isFinite(Number(inferred));
+  });
   const vehicles = [...new Map(candidates.map((row) => [
     `${row.make.toLocaleLowerCase()}|${row.model.toLocaleLowerCase()}|${(row.variant ?? "").toLocaleLowerCase()}|${row.engine_cc ?? ""}|${(row.fuel ?? "").toLocaleLowerCase()}`,
     { key: `${row.make.toLocaleLowerCase()}|${row.model.toLocaleLowerCase()}|${(row.variant ?? "").toLocaleLowerCase()}|${row.engine_cc ?? ""}|${(row.fuel ?? "").toLocaleLowerCase()}`, label: `${row.make} ${row.model} ${row.variant ?? ""} · ${row.engine_cc ?? "—"} cc`, },
@@ -427,7 +432,7 @@ function CalibrationPanel({ data, latestReverseByRef }: { data: Workspace; lates
         return <label key={reference.id} className="glass-chip flex flex-wrap items-center gap-3 rounded-md border border-border p-3 text-sm">
           <input type="checkbox" checked={checked} onChange={(event) => { setSelectedIds((ids) => event.target.checked ? [...ids, reference.id] : ids.filter((id) => id !== reference.id)); setReport(null); }} />
           <span className="min-w-24">{reference.manufacturing_year}</span><span className="min-w-32 flex-1 tabular-nums">{money(Number(reverse?.inferred_crsp_kes))}</span>
-          <span className="text-xs text-muted-foreground">{reference.is_rounded ? "Rounded" : "Source precision unknown"}</span>
+          <span className="text-xs text-muted-foreground">{reference.is_rounded ? (reference.rounding_precision == null ? "Rounded · precision unknown" : "Rounded") : "Precision not marked"}</span>
           {method === "weighted" && <Input aria-label={`Weight for ${reference.manufacturing_year}`} className="w-24" type="number" min="0.01" step="0.1" value={weights[reference.id] ?? "1"} onChange={(event) => setWeights((all) => ({ ...all, [reference.id]: event.target.value }))} />}
         </label>;
       })}</div>
@@ -485,13 +490,12 @@ function EstimatesPanel({ data, approvedValues }: { data: Workspace; approvedVal
   </div>;
 }
 
-function HistoryPanel({ data, latestReverseByRef }: { data: Workspace; latestReverseByRef: Map<string, Workspace["reverses"][number]> }) {
+function HistoryPanel({ data }: { data: Workspace }) {
   const rows = [
     ...data.reverses.map((row) => ({ id: row.id, date: row.created_at, type: "Reverse calculation", detail: row.confidence.toUpperCase(), amount: row.inferred_crsp_kes == null ? null : Number(row.inferred_crsp_kes) })),
     ...data.estimates.map((row) => ({ id: row.id, date: row.created_at, type: "Missing-year estimate", detail: `${row.manufacturing_year} · assessment ${row.assessment_year} · ${row.status.toUpperCase()}`, amount: Number(row.estimated_taxes_kes) })),
     ...data.audit.map((row) => ({ id: row.id, date: row.created_at, type: `Saved ${row.entity}`, detail: `${row.action.toUpperCase()} · ${row.notes ?? "Audit record"}`, amount: null as number | null })),
   ].sort((a, b) => b.date.localeCompare(a.date));
-  void latestReverseByRef;
   return <Card><CardHeader><CardTitle className="text-base">Permanent calculation and change history</CardTitle><p className="text-sm text-muted-foreground">Source inputs and prior versions are retained. Updated values are recorded as new history.</p></CardHeader><CardContent>
     <div className="overflow-x-auto"><table className="w-full min-w-[620px] text-left text-sm"><thead><tr className="border-b border-border text-xs text-muted-foreground"><th className="p-2">Date</th><th className="p-2">Record type</th><th className="p-2">Details</th><th className="p-2">Value</th></tr></thead><tbody>{rows.slice(0, 300).map((row) => <tr key={row.id} className="border-b border-border/70"><td className="p-2 text-xs">{new Date(row.date).toLocaleString()}</td><td className="p-2 font-medium">{row.type}</td><td className="max-w-[420px] p-2 text-xs text-muted-foreground">{row.detail}</td><td className="p-2 tabular-nums">{row.amount == null ? "—" : money(row.amount)}</td></tr>)}{rows.length === 0 && <tr><td className="p-4 text-muted-foreground" colSpan={4}>No history records yet.</td></tr>}</tbody></table></div>
   </CardContent></Card>;
